@@ -9,7 +9,7 @@ import { matchCatalogLocal, type CatalogEntry } from "@/lib/catalog-match";
 import { useSpeechInput } from "@/hooks/use-speech-input";
 import { findOpenByNorm, optimisticId, type BoardMutation } from "@/lib/board";
 import type { AddItemResult, BulkAddResult } from "@/actions/items";
-import { normalizeHebrew, parseQuantity, splitBulkInput } from "@/lib/hebrew";
+import { normalizeHebrew, parseQuantity, parseQuantityField, splitBulkInput } from "@/lib/hebrew";
 import { tap } from "@/lib/haptics";
 import { useOfflineQueue } from "@/lib/offline/provider";
 import type { QueuedMutation } from "@/lib/offline/queue";
@@ -35,6 +35,7 @@ export function AddBar({
   mutate: (mutation: BoardMutation) => void;
 }) {
   const [value, setValue] = useState("");
+  const [quantityField, setQuantityField] = useState("");
   const [isPending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   const queue = useOfflineQueue();
@@ -112,9 +113,11 @@ export function AddBar({
     };
   }
 
-  async function submitOne(text: string) {
-    const { name, quantity, unit } = parseQuantity(text);
-    const entry = addEntry(name || text, quantity, unit);
+  async function submitOne(text: string, fallbackQuantity: number | null) {
+    const parsed = parseQuantity(text);
+    // A number typed into the text itself wins; the dedicated field is the fallback.
+    const quantity = parsed.quantity ?? fallbackQuantity;
+    const entry = addEntry(parsed.name || text, quantity, parsed.unit);
     const [mutation] = entry.optimistic;
 
     mutate(mutation);
@@ -141,7 +144,7 @@ export function AddBar({
     }
 
     if (mutation.type === "mergeQuantity") {
-      toast.success(`עדכנתי ל-${mutation.quantity} ${name || text}`);
+      toast.success(`עדכנתי ל-${mutation.quantity} ${parsed.name || text}`);
       return;
     }
 
@@ -221,10 +224,13 @@ export function AddBar({
     inputRef.current?.focus();
 
     const chunks = splitBulkInput(text);
+    // Bulk lines carry their own quantities; the field applies to a single add.
+    const fallbackQuantity = chunks.length > 1 ? null : parseQuantityField(quantityField);
+    setQuantityField("");
 
     startTransition(async () => {
       if (chunks.length > 1) await submitBulk(text, chunks);
-      else await submitOne(text);
+      else await submitOne(text, fallbackQuantity);
     });
   }
 
@@ -263,6 +269,15 @@ export function AddBar({
           autoComplete="off"
           aria-label="הוספת פריט"
           className="h-12 text-base"
+        />
+        <Input
+          value={quantityField}
+          onChange={(event) => setQuantityField(event.target.value)}
+          inputMode="decimal"
+          dir="ltr"
+          placeholder="כמות"
+          aria-label="כמות"
+          className="h-12 w-16 shrink-0 px-2 text-center text-base tabular-nums"
         />
         <Button
           type="button"

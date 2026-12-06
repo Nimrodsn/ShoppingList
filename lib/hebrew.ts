@@ -80,6 +80,18 @@ const UNIT_ALIASES: ReadonlyMap<string, string> = new Map(
 const LEADING_QUANTITY = /^(\d+(?:[.,]\d+)?)\s*(?:x|×|\*)?\s*/;
 const TRAILING_QUANTITY = /\s+(\d+(?:[.,]\d+)?)$/;
 
+/**
+ * Parses a quantity typed into a dedicated numeric field (the add/edit screens).
+ * Empty or non-numeric input yields null; commas count as decimal points.
+ */
+export function parseQuantityField(input: string): number | null {
+  const trimmed = input.trim();
+  if (trimmed === "") return null;
+
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 function canonicalUnit(token: string): string | null {
   return UNIT_ALIASES.get(normalizeHebrew(token)) ?? null;
 }

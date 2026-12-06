@@ -42,6 +42,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Shrink the layout viewport when the on-screen keyboard opens, so the
+  // bottom drawer and the focused field stay above the keyboard instead of
+  // the browser scrolling the page up (bug seen on the wife's phone).
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

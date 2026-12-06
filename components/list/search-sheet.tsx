@@ -47,7 +47,7 @@ export function SearchSheet({
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <Drawer.Content
           dir="rtl"
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl border bg-card p-4 pb-safe"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl border bg-card p-4 pb-safe"
         >
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" aria-hidden />
           <Drawer.Title className="mb-3 font-heading text-lg font-bold">

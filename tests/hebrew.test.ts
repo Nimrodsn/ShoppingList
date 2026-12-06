@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeHebrew, parseQuantity, splitBulkInput } from "@/lib/hebrew";
+import { normalizeHebrew, parseQuantity, splitBulkInput, parseQuantityField } from "@/lib/hebrew";
 import {
   HEBREW_INPUTS,
   NORMALIZED_EXPECTATIONS,
@@ -142,5 +142,25 @@ describe("splitBulkInput", () => {
   it("drops empty fragments", () => {
     expect(splitBulkInput("   ")).toEqual([]);
     expect(splitBulkInput("חלב,,\n\n,לחם")).toEqual(["חלב", "לחם"]);
+  });
+});
+
+describe("parseQuantityField", () => {
+  it("parses whole and decimal quantities", () => {
+    expect(parseQuantityField("4")).toBe(4);
+    expect(parseQuantityField("2.5")).toBe(2.5);
+    expect(parseQuantityField("1,5")).toBe(1.5);
+  });
+
+  it("returns null for empty or non-numeric input", () => {
+    expect(parseQuantityField("")).toBeNull();
+    expect(parseQuantityField("   ")).toBeNull();
+    expect(parseQuantityField("abc")).toBeNull();
+    expect(parseQuantityField("מלפפונים")).toBeNull();
+  });
+
+  it("rejects zero and negative quantities", () => {
+    expect(parseQuantityField("0")).toBeNull();
+    expect(parseQuantityField("-2")).toBeNull();
   });
 });

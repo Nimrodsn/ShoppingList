@@ -103,6 +103,15 @@ export function ItemForm({
             inputMode="decimal"
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
+            onFocus={(event) => {
+              // On phones where the keyboard still covers the field, bring it
+              // back into view inside the scrollable drawer.
+              const input = event.currentTarget;
+              window.setTimeout(
+                () => input.scrollIntoView({ block: "nearest" }),
+                300,
+              );
+            }}
             className="h-12 text-base tabular-nums"
           />
         </div>
