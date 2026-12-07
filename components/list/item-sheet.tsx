@@ -24,7 +24,7 @@ export function ItemSheet({
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <Drawer.Content
           dir="rtl"
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border bg-card p-4 pb-safe"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border bg-card p-4 pb-safe"
         >
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" aria-hidden />
           <Drawer.Title className="mb-4 font-heading text-lg font-bold">
