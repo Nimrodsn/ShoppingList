@@ -83,7 +83,12 @@ export function ItemForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* vaul sets touch-action:none on the drawer content, so the drawer element
+          itself can never scroll on touch. The fields live in an inner scroller
+          marked data-vaul-no-drag, and the buttons stay pinned below it so
+          שמירה is always on screen, even with the keyboard open. */}
+      <div data-vaul-no-drag className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
       <div className="space-y-1.5">
         <Label htmlFor="item-name">שם</Label>
         <Input
@@ -178,7 +183,9 @@ export function ItemForm({
         />
       </div>
 
-      <div className="flex gap-3 pt-2">
+      </div>
+
+      <div className="flex gap-3 pt-3">
         <Button
           type="button"
           onClick={save}
