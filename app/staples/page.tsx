@@ -5,16 +5,11 @@ import { listStaples } from "@/actions/catalog";
 import { PageHeader } from "@/components/shared/page-header";
 import { StaplesScreen } from "@/components/staples/staples-screen";
 
-export default async function StaplesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ list?: string }>;
-}) {
-  const { list } = await searchParams;
+export default async function StaplesPage() {
   const household = await getHousehold();
   if (!household) redirect("/");
 
-  const [board, staples] = await Promise.all([getBoard(list), listStaples()]);
+  const [board, staples] = await Promise.all([getBoard(), listStaples()]);
   if (!board) redirect("/");
 
   return (
@@ -26,7 +21,6 @@ export default async function StaplesPage({
       <main className="flex flex-1 flex-col">
         <StaplesScreen
           staples={staples}
-          categories={board.categories}
           listId={board.activeListId}
         />
       </main>
