@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getMember, requireHousehold } from "@/lib/auth/household";
+import { normalizeHebrew } from "@/lib/hebrew";
 import { bulkAddLimiter } from "@/lib/ratelimit";
 import {
   AddItemSchema,
@@ -144,17 +145,21 @@ async function addOne(
     categoryId: string | null;
   },
 ): Promise<AddItemResult> {
-  const { categoryId, defaultUnit } = await resolveCategoryId(
-    supabase,
-    householdId,
-    input.name,
-    input.categoryId,
-  );
+  const [{ categoryId, defaultUnit }, openMatch] = await Promise.all([
+    resolveCategoryId(supabase, householdId, input.name, input.categoryId),
+    // Old lists are storage buckets only. Merge into an existing open row even
+    // when it came from another bucket, rather than adding a new visible row.
+    supabase.from("items").select("list_id")
+      .eq("household_id", householdId).eq("is_checked", false)
+      .eq("name_norm", normalizeHebrew(input.name))
+      .order("created_at").order("id").limit(1).maybeSingle(),
+  ]);
+  if (openMatch.error) throw new Error("לא הצלחנו להוסיף את הפריט");
 
   const { data, error } = await supabase.rpc("apply_add_item", {
     p_client_id: input.clientId,
     p_household_id: householdId,
-    p_list_id: input.listId,
+    p_list_id: openMatch.data?.list_id ?? input.listId,
     p_category_id: categoryId,
     p_name: input.name,
     p_quantity: input.quantity,

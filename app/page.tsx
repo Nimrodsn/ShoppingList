@@ -10,7 +10,6 @@ import { normalizeHebrew } from "@/lib/hebrew";
 import { RealtimeProvider } from "@/lib/realtime/provider";
 import { LandingScreen } from "@/components/shared/landing-screen";
 import { AppHeader } from "@/components/shared/app-header";
-import { ListTabs } from "@/components/shared/list-tabs";
 import { PresenceBar } from "@/components/shared/presence-bar";
 import { ForgottenBanner } from "@/components/list/forgotten-banner";
 import { ListScreen } from "@/components/list/list-screen";
@@ -44,9 +43,9 @@ async function ForgottenSection({
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; list?: string }>;
+  searchParams: Promise<{ e?: string }>;
 }) {
-  const { e, list } = await searchParams;
+  const { e } = await searchParams;
   const household = await getHousehold();
 
   // A missing, forged or stale cookie (rotated link) all land on the join screen.
@@ -66,7 +65,7 @@ export default async function HomePage({
 
   // Everything starts at once: the board, the catalog (autocomplete + staples)
   // and the forgotten suggestions all fan out after the single auth check.
-  const boardPromise = getBoard(list);
+  const boardPromise = getBoard();
   const catalogPromise = getCatalog();
   const forgottenPromise = suggestForgotten();
 
@@ -75,13 +74,12 @@ export default async function HomePage({
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 items-center justify-center p-6 text-center">
         <p className="text-muted-foreground">
-          אין עוד רשימות בבית הזה. אפשר ליצור אחת במסך ההגדרות.
+          לא נמצאה רשימת קניות לבית הזה.
         </p>
       </main>
     );
   }
 
-  const activeList = board.lists.find((entry) => entry.id === board.activeListId);
   const openItems = board.items.filter((item) => !item.isChecked);
   const stapleNames = effectiveCatalog(catalog)
     .filter((entry) => entry.isStaple)
@@ -97,11 +95,10 @@ export default async function HomePage({
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
         <AppHeader
           title={household.name}
-          subtitle={`${openItems.length} פריטים ב${activeList?.name ?? "רשימה"}`}
+          subtitle={`${openItems.length} פריטים ברשימה`}
         />
         <PresenceBar />
         <main className="flex flex-1 flex-col">
-          <ListTabs lists={board.lists} activeListId={board.activeListId} />
           <Suspense fallback={null}>
             <ForgottenSection
               promise={forgottenPromise}

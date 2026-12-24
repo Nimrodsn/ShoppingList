@@ -8,16 +8,13 @@ import { addStaples, setStaple } from "@/actions/trip";
 import type { CatalogSuggestion } from "@/actions/catalog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { CategoryRef } from "@/types/board";
 import { cn } from "@/lib/utils";
 
 export function StaplesScreen({
   staples,
-  categories,
   listId,
 }: {
   staples: CatalogSuggestion[];
-  categories: CategoryRef[];
   listId: string;
 }) {
   const router = useRouter();
@@ -25,14 +22,6 @@ export function StaplesScreen({
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(staples.map((entry) => entry.id)),
   );
-
-  const byKey = new Map(categories.map((category) => [category.key, category]));
-  const groups = categories
-    .map((category) => ({
-      category,
-      entries: staples.filter((entry) => entry.categoryKey === category.key),
-    }))
-    .filter((group) => group.entries.length > 0);
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -78,61 +67,48 @@ export function StaplesScreen({
 
   return (
     <>
-      <div className="flex-1 space-y-5 px-4 pb-40">
-        {groups.map(({ category, entries }) => (
-          <section key={category.key} aria-labelledby={`staple-${category.key}`}>
-            <h2
-              id={`staple-${category.key}`}
-              className="mb-2 flex items-center gap-2 text-sm font-semibold"
+      <ul className="flex-1 space-y-2 px-4 pb-40">
+        {staples.map((entry) => (
+          <li key={entry.id}>
+            <div
+              className={cn(
+                "flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-3",
+                selected.has(entry.id) && "border-primary/60 bg-primary/5",
+              )}
             >
-              <span aria-hidden>{byKey.get(category.key)?.emoji ?? "🛒"}</span>
-              {category.name}
-            </h2>
-            <ul className="space-y-2">
-              {entries.map((entry) => (
-                <li key={entry.id}>
-                  <div
-                    className={cn(
-                      "flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-3",
-                      selected.has(entry.id) && "border-primary/60 bg-primary/5",
-                    )}
-                  >
-                    <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                      <Checkbox
-                        checked={selected.has(entry.id)}
-                        onCheckedChange={() => toggle(entry.id)}
-                        className="size-6"
-                        aria-label={`בחירת ${entry.name}`}
-                      />
-                    </label>
-                    <span className="flex-1 truncate font-medium">
-                      {entry.emoji ? <span aria-hidden>{entry.emoji} </span> : null}
-                      {entry.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        startTransition(async () => {
-                          try {
-                            await setStaple(entry.name, false);
-                            router.refresh();
-                          } catch {
-                            toast.error("לא הצלחנו לעדכן את הקנייה השבועית.");
-                          }
-                        })
-                      }
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-urgent"
-                      aria-label={`הסרת ${entry.name} מהקנייה השבועית`}
-                    >
-                      <Star className="size-5 fill-current" aria-hidden />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+              <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                <Checkbox
+                  checked={selected.has(entry.id)}
+                  onCheckedChange={() => toggle(entry.id)}
+                  className="size-6"
+                  aria-label={`בחירת ${entry.name}`}
+                />
+              </label>
+              <span className="flex-1 truncate font-medium">
+                {entry.emoji ? <span aria-hidden>{entry.emoji} </span> : null}
+                {entry.name}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  startTransition(async () => {
+                    try {
+                      await setStaple(entry.name, false);
+                      router.refresh();
+                    } catch {
+                      toast.error("לא הצלחנו לעדכן את הקנייה השבועית.");
+                    }
+                  })
+                }
+                className="grid size-11 shrink-0 place-items-center rounded-full text-urgent"
+                aria-label={`הסרת ${entry.name} מהקנייה השבועית`}
+              >
+                <Star className="size-5 fill-current" aria-hidden />
+              </button>
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
 
       <div className="sticky bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-safe backdrop-blur">
         <Button

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown } from "lucide-react";
+import { boardItemKey } from "@/lib/board";
 import type { BoardItem } from "@/types/board";
 import { ItemRow } from "@/components/list/item-row";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ export function CheckedSection({
             className="space-y-2 overflow-hidden"
           >
             {items.map((item) => (
-              <li key={item.id}>
+              <li key={boardItemKey(item)}>
                 <ItemRow
                   item={item}
                   onToggle={onToggle}

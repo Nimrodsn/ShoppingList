@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { BoardItem, CategoryRef } from "@/types/board";
-import { teachCategory } from "@/actions/catalog";
+import type { BoardItem } from "@/types/board";
 import { setStaple } from "@/actions/trip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,13 +15,11 @@ import { useOfflineQueue } from "@/lib/offline/provider";
 
 export function ItemForm({
   item,
-  categories,
   isKnownStaple,
   onClose,
   onDelete,
 }: {
   item: BoardItem;
-  categories: CategoryRef[];
   isKnownStaple: boolean;
   onClose: () => void;
   onDelete: (item: BoardItem) => void;
@@ -36,12 +33,10 @@ export function ItemForm({
   const [unit, setUnit] = useState(item.unit ?? "");
   const [note, setNote] = useState(item.note ?? "");
   const [isUrgent, setIsUrgent] = useState(item.isUrgent);
-  const [categoryId, setCategoryId] = useState(item.categoryId ?? "");
   const [isStaple, setIsStaple] = useState(isKnownStaple);
 
   function save() {
     const parsedQuantity = quantity.trim() === "" ? null : Number(quantity);
-    const categoryChanged = categoryId !== (item.categoryId ?? "");
     const trimmedName = name.trim();
 
     const patch = {
@@ -53,7 +48,6 @@ export function ItemForm({
       unit: unit.trim() === "" ? null : unit.trim(),
       note: note.trim() === "" ? null : note.trim(),
       isUrgent,
-      categoryId: categoryId === "" ? null : categoryId,
     };
 
     const addClientId = optimisticClientId(item.id);
@@ -71,11 +65,6 @@ export function ItemForm({
       if (run.status === "failed") {
         toast.error("לא הצלחנו לשמור את השינויים.");
         return;
-      }
-
-      // A manual category correction teaches the household catalog for next time.
-      if (run.status === "sent" && categoryChanged && categoryId) {
-        await teachCategory(trimmedName, categoryId);
       }
 
       onClose();
@@ -129,23 +118,6 @@ export function ItemForm({
             className="h-12 text-base"
           />
         </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="item-category">קטגוריה</Label>
-        <select
-          id="item-category"
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-          className="h-12 w-full rounded-lg border bg-background px-3 text-base"
-        >
-          <option value="">בלי קטגוריה</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.emoji} {category.name}
-            </option>
-          ))}
-        </select>
       </div>
 
       <div className="space-y-1.5">

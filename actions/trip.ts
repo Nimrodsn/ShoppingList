@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getMember, requireHousehold } from "@/lib/auth/household";
-import { AddStaplesSchema, CloseTripSchema, ItemNameSchema } from "@/lib/schemas";
+import { AddStaplesSchema, ItemNameSchema } from "@/lib/schemas";
 import { addItem } from "@/actions/items";
 import { normalizeHebrew } from "@/lib/hebrew";
 
@@ -15,33 +15,42 @@ export type CloseTripResult = {
 /**
  * Ends a shopping trip: every checked item moves to purchase_history, the catalog
  * learns it was bought, and the rows are removed from the list. Open items stay.
- * The whole thing is one locked SQL transaction (public.close_trip): the archived
+ * Each stored list is closed in a locked SQL transaction (public.close_trip): the archived
  * set and the deleted set are exactly the same rows, a retry heals instead of
  * losing items, and the item's own id stays the history client_id, so a replay
  * can never duplicate history.
  */
-export async function closeTrip(raw: unknown): Promise<CloseTripResult> {
+export async function closeTrip(): Promise<CloseTripResult> {
   const householdId = await requireHousehold();
-  const { listId } = CloseTripSchema.parse(raw);
   const supabase = supabaseAdmin();
   const member = await getMember();
 
-  const { data, error } = await supabase.rpc("close_trip", {
-    p_household_id: householdId,
-    p_list_id: listId,
-    p_purchased_by: member?.name ?? null,
-  });
+  const { data: lists, error: listError } = await supabase.from("lists")
+    .select("id").eq("household_id", householdId).order("id");
+  if (listError) throw new Error("לא הצלחנו לסגור את הקנייה");
 
-  if (error) throw new Error("לא הצלחנו לסגור את הקנייה");
+  const result: CloseTripResult = { archived: 0, remaining: 0 };
+  try {
+    for (const list of lists) {
+      const { data, error } = await supabase.rpc("close_trip", {
+        p_household_id: householdId,
+        p_list_id: list.id,
+        p_purchased_by: member?.name ?? null,
+      });
+      if (error) throw new Error("לא הצלחנו לסגור את הקנייה");
 
-  const outcome = data as { archived?: unknown; remaining?: unknown } | null;
-  const archived = typeof outcome?.archived === "number" ? outcome.archived : 0;
-  const remaining = typeof outcome?.remaining === "number" ? outcome.remaining : 0;
-
-  revalidatePath("/");
-  revalidatePath("/history");
-
-  return { archived, remaining };
+      const outcome = data as { archived?: unknown; remaining?: unknown } | null;
+      if (typeof outcome?.archived === "number") result.archived += outcome.archived;
+      if (typeof outcome?.remaining === "number") result.remaining += outcome.remaining;
+    }
+  } finally {
+    // If a legacy list fails, show the true state of the lists already archived.
+    // Closing again is safe: the RPC never archives a row twice.
+    revalidatePath("/");
+    revalidatePath("/shop");
+    revalidatePath("/history");
+  }
+  return result;
 }
 
 export type AddStaplesResult = { added: number; merged: number };

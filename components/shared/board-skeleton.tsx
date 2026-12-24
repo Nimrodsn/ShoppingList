@@ -1,7 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-const GROUPS = [3, 2];
-
 /** Mirrors the real board so nothing jumps when the data arrives. */
 export function BoardSkeleton() {
   return (
@@ -16,20 +14,11 @@ export function BoardSkeleton() {
           <Skeleton className="h-4 w-28" />
         </div>
 
-        <div className="flex gap-2">
-          <Skeleton className="h-10 w-28 rounded-full" />
-          <Skeleton className="h-10 w-24 rounded-full" />
-          <Skeleton className="h-10 w-20 rounded-full" />
+        <div className="space-y-2">
+          {Array.from({ length: 5 }, (_, row) => (
+            <Skeleton key={row} className="h-14 w-full rounded-2xl" />
+          ))}
         </div>
-
-        {GROUPS.map((rows, group) => (
-          <div key={group} className="space-y-2">
-            <Skeleton className="h-4 w-24" />
-            {Array.from({ length: rows }, (_, row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-2xl" />
-            ))}
-          </div>
-        ))}
       </div>
 
       <div aria-hidden className="mt-auto flex gap-2 px-4 pt-3 pb-safe">

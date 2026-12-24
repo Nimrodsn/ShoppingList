@@ -5,10 +5,12 @@ import { requireHousehold } from "@/lib/auth/household";
 import type { Board, BoardItem, CategoryRef } from "@/types/board";
 
 const ITEM_COLUMNS =
-  "id, name, quantity, unit, note, is_checked, is_urgent, position, category_id, added_by, checked_by, created_at, updated_at";
+  "id, client_id, list_id, name, quantity, unit, note, is_checked, is_urgent, position, category_id, added_by, checked_by, created_at, updated_at";
 
 type ItemRow = {
   id: string;
+  client_id: string | null;
+  list_id: string;
   name: string;
   quantity: number | null;
   unit: string | null;
@@ -26,6 +28,8 @@ type ItemRow = {
 function toBoardItem(row: ItemRow): BoardItem {
   return {
     id: row.id,
+    clientId: row.client_id,
+    listId: row.list_id,
     name: row.name,
     quantity: row.quantity,
     unit: row.unit,
@@ -55,64 +59,33 @@ export const getCategories = cache(async (): Promise<CategoryRef[]> => {
   return data;
 });
 
-/**
- * Everything the list screen needs, in one round trip. Items come back flat so the
- * client can group them over optimistic and offline state with the same pure function.
- * Ownership is filtered in code on every query, not only by the composite FKs.
- */
-export const getBoard = cache(async (listId?: string): Promise<Board | null> => {
+/** Older lists remain in storage and in backups; all their items share one board. */
+export const getBoard = cache(async (): Promise<Board | null> => {
   const householdId = await requireHousehold();
   const supabase = supabaseAdmin();
 
-  const [listsResult, categories] = await Promise.all([
-    supabase
-      .from("lists")
-      .select("id, name, emoji, position")
-      .eq("household_id", householdId)
-      .order("position"),
-    getCategories(),
+  const [primary, firstPage] = await Promise.all([
+    supabase.from("lists").select("id").eq("household_id", householdId)
+      .order("position").order("created_at").order("id").limit(1).maybeSingle(),
+    readItems(0),
   ]);
+  if (primary.error) throw new Error("לא הצלחנו לטעון את הרשימה");
+  if (!primary.data) return null;
 
-  if (listsResult.error) throw new Error("לא הצלחנו לטעון את הרשימות");
-  const lists = listsResult.data;
-  if (lists.length === 0) return null;
-
-  const activeListId = lists.some((list) => list.id === listId)
-    ? (listId as string)
-    : lists[0].id;
-
-  const [itemsResult, countsResult] = await Promise.all([
-    supabase
-      .from("items")
-      .select(ITEM_COLUMNS)
-      .eq("household_id", householdId)
-      .eq("list_id", activeListId)
-      .order("position")
-      .order("created_at"),
-    supabase
-      .from("items")
-      .select("list_id")
-      .eq("household_id", householdId)
-      .eq("is_checked", false),
-  ]);
-
-  if (itemsResult.error) throw new Error("לא הצלחנו לטעון את הפריטים");
-
-  const openPerList = new Map<string, number>();
-  for (const row of countsResult.data ?? []) {
-    openPerList.set(row.list_id, (openPerList.get(row.list_id) ?? 0) + 1);
+  // Supabase caps each response. Combining old lists must not hide later rows.
+  const items: BoardItem[] = [];
+  for (let result = firstPage, offset = 0; ; offset += pageSize, result = await readItems(offset)) {
+    if (result.error) throw new Error("לא הצלחנו לטעון את הפריטים");
+    items.push(...result.data.map(toBoardItem));
+    if (result.data.length < pageSize) break;
   }
 
-  return {
-    activeListId,
-    lists: lists.map((list) => ({
-      id: list.id,
-      name: list.name,
-      emoji: list.emoji,
-      position: list.position,
-      openCount: openPerList.get(list.id) ?? 0,
-    })),
-    categories,
-    items: itemsResult.data.map(toBoardItem),
-  };
+  return { activeListId: primary.data.id, items };
+
+  function readItems(offset: number) {
+    return supabase.from("items").select(ITEM_COLUMNS).eq("household_id", householdId)
+      .order("position").order("created_at").order("id").range(offset, offset + pageSize - 1);
+  }
 });
+
+const pageSize = 500;

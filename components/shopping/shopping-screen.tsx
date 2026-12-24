@@ -7,7 +7,7 @@ import confetti from "canvas-confetti";
 import { ArrowRight, Loader2, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
 import { closeTrip } from "@/actions/trip";
-import { CategoryGroup } from "@/components/list/category-group";
+import { ItemList } from "@/components/list/category-group";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useRealtime } from "@/lib/realtime/provider";
@@ -15,7 +15,7 @@ import { useWakeLock } from "@/hooks/use-wake-lock";
 import {
   applyMutation,
   applyMutations,
-  groupItems,
+  splitBoard,
   optimisticClientId,
   type BoardMutation,
 } from "@/lib/board";
@@ -55,10 +55,7 @@ export function ShoppingScreen({
     return () => setMode("idle");
   }, [setMode]);
 
-  const grouped = useMemo(
-    () => groupItems(items, board.categories),
-    [items, board.categories],
-  );
+  const grouped = useMemo(() => splitBoard(items), [items]);
 
   const total = grouped.openCount + grouped.checkedCount;
   const percent = total === 0 ? 0 : Math.round((grouped.checkedCount / total) * 100);
@@ -102,7 +99,7 @@ export function ShoppingScreen({
     setIsClosing(true);
     startTransition(async () => {
       try {
-        const result = await closeTrip({ listId: board.activeListId });
+        const result = await closeTrip();
         void confetti({ particleCount: 90, spread: 70, origin: { y: 0.7 } });
         toast.success(
           result.remaining > 0
@@ -148,34 +145,7 @@ export function ShoppingScreen({
             </p>
           </div>
         ) : (
-          <>
-            {grouped.urgent.length > 0 ? (
-              <CategoryGroup
-                group={{
-                  id: "urgent",
-                  key: "urgent",
-                  name: "דחוף",
-                  emoji: "⚡",
-                  items: grouped.urgent,
-                }}
-                onToggle={handleToggle}
-                onDelete={() => {}}
-                onEdit={() => {}}
-                large
-              />
-            ) : null}
-
-            {grouped.groups.map((group) => (
-              <CategoryGroup
-                key={group.id}
-                group={group}
-                onToggle={handleToggle}
-                onDelete={() => {}}
-                onEdit={() => {}}
-                large
-              />
-            ))}
-          </>
+          <ItemList items={grouped.open} onToggle={handleToggle} large />
         )}
       </main>
 

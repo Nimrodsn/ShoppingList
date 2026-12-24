@@ -4,19 +4,14 @@ import { getBoard } from "@/actions/queries";
 import { RealtimeProvider } from "@/lib/realtime/provider";
 import { ShoppingScreen } from "@/components/shopping/shopping-screen";
 
-export default async function ShopPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ list?: string }>;
-}) {
-  const { list } = await searchParams;
+export default async function ShopPage() {
   const household = await getHousehold();
   const member = await getMember();
 
   if (!household) redirect("/");
   if (!member) redirect("/welcome");
 
-  const board = await getBoard(list);
+  const board = await getBoard();
   if (!board) redirect("/");
 
   return (

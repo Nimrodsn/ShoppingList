@@ -3,18 +3,13 @@ import {
   applyMutation,
   applyMutations,
   findOpenByNorm,
-  groupItems,
+  boardItemKey,
+  splitBoard,
   isOptimisticId,
   optimisticId,
 } from "@/lib/board";
 import { normalizeHebrew } from "@/lib/hebrew";
-import type { BoardItem, CategoryRef } from "@/types/board";
-
-const categories: CategoryRef[] = [
-  { id: "cat-produce", key: "produce", name: "פירות וירקות", emoji: "🥬", color: "green", position: 0 },
-  { id: "cat-dairy", key: "dairy", name: "חלב וגבינות", emoji: "🥛", color: "blue", position: 1 },
-  { id: "cat-other", key: "other", name: "אחר", emoji: "🛒", color: "zinc", position: 99 },
-];
+import type { BoardItem } from "@/types/board";
 
 function item(overrides: Partial<BoardItem> & { id: string; name: string }): BoardItem {
   return {
@@ -33,63 +28,22 @@ function item(overrides: Partial<BoardItem> & { id: string; name: string }): Boa
   };
 }
 
-describe("groupItems", () => {
-  const items = [
-    item({ id: "1", name: "עגבניות", categoryId: "cat-produce" }),
-    item({ id: "2", name: "חלב", categoryId: "cat-dairy" }),
-    item({ id: "3", name: "סוללות" }),
-    item({ id: "4", name: "קמח", categoryId: "cat-produce", isUrgent: true }),
-    item({
-      id: "5",
-      name: "לחם",
-      categoryId: "cat-dairy",
-      isChecked: true,
-      updatedAt: "2026-01-01T11:00:00.000Z",
-    }),
-    item({
-      id: "6",
-      name: "ביצים",
-      categoryId: "cat-dairy",
-      isChecked: true,
-      updatedAt: "2026-01-01T12:00:00.000Z",
-    }),
-  ];
+describe("splitBoard", () => {
+  it("keeps items from different lists and all categories in one list, with urgency first", () => {
+    const items = [
+      item({ id: "1", name: "עגבניות", listId: "main", categoryId: "cat-produce" }),
+      item({ id: "2", name: "חלב", listId: "old", categoryId: "cat-dairy" }),
+      item({ id: "3", name: "סוללות", listId: "main" }),
+      item({ id: "4", name: "קמח", listId: "old", categoryId: "archived", isUrgent: true }),
+      item({ id: "5", name: "לחם", isChecked: true, updatedAt: "2026-01-01T11:00:00.000Z" }),
+      item({ id: "6", name: "ביצים", isChecked: true, updatedAt: "2026-01-01T12:00:00.000Z" }),
+    ];
 
-  const grouped = groupItems(items, categories);
-
-  it("lifts urgent items out of their category", () => {
-    expect(grouped.urgent.map((entry) => entry.id)).toEqual(["4"]);
-    const produce = grouped.groups.find((group) => group.id === "cat-produce");
-    expect(produce?.items.map((entry) => entry.id)).toEqual(["1"]);
-  });
-
-  it("hides empty categories and keeps the aisle order", () => {
-    expect(grouped.groups.map((group) => group.key)).toEqual([
-      "produce",
-      "dairy",
-      "other",
-    ]);
-  });
-
-  it("files items without a category under other", () => {
-    const other = grouped.groups.find((group) => group.key === "other");
-    expect(other?.items.map((entry) => entry.id)).toEqual(["3"]);
-  });
-
-  it("shows checked items newest first and counts both sides", () => {
-    expect(grouped.checked.map((entry) => entry.id)).toEqual(["6", "5"]);
-    expect(grouped.openCount).toBe(4);
-    expect(grouped.checkedCount).toBe(2);
-  });
-
-  it("falls back to a synthetic other group when the household has none", () => {
-    const withoutOther = groupItems(
-      [item({ id: "7", name: "מברג" })],
-      categories.filter((category) => category.key !== "other"),
-    );
-
-    expect(withoutOther.groups).toHaveLength(1);
-    expect(withoutOther.groups[0].name).toBe("אחר");
+    const board = splitBoard(items);
+    expect(board.open.map((entry) => entry.id)).toEqual(["4", "1", "2", "3"]);
+    expect(board.checked.map((entry) => entry.id)).toEqual(["6", "5"]);
+    expect(board.openCount).toBe(4);
+    expect(board.checkedCount).toBe(2);
   });
 });
 
@@ -98,6 +52,33 @@ describe("applyMutation", () => {
     item({ id: "1", name: "חלב", quantity: 1 }),
     item({ id: "2", name: "לחם" }),
   ];
+
+  const clientId = "00000000-0000-4000-8000-000000000001";
+  const optimistic = item({ id: optimisticId(clientId), name: "גבינה", quantity: 2 });
+  const add = { type: "add", item: optimistic } as const;
+
+  it("does not display an add twice when both the transition and offline queue apply it", () => {
+    expect(applyMutations(base, [add, add])).toEqual([...base, optimistic]);
+  });
+
+  it("reconciles a server echo with the queued row without changing its render key", () => {
+    const synced = item({ ...optimistic, id: "server-4", clientId, quantity: 3 });
+    expect(applyMutation([...base, synced], add)).toEqual([...base, synced]);
+    expect(boardItemKey(synced)).toBe(boardItemKey(optimistic));
+  });
+
+  it("preserves a queued edit for a new item even after the real id has arrived", () => {
+    const synced = item({ ...optimistic, id: "server-4", clientId });
+    const rows = applyMutations([synced], [add, {
+      type: "update", itemId: optimistic.id, patch: { quantity: 5 },
+    }]);
+    expect(rows).toEqual([{ ...synced, quantity: 5 }]);
+  });
+
+  it("keeps different rows with the same name instead of erasing quantities or notes", () => {
+    const existing = item({ id: "4", name: optimistic.name, note: "ללא לקטוז" });
+    expect(applyMutation([existing], add)).toEqual([existing, optimistic]);
+  });
 
   it("adds, deletes and updates", () => {
     const added = applyMutation(base, {

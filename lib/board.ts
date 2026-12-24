@@ -1,61 +1,14 @@
-import type {
-  BoardItem,
-  CategoryGroup,
-  CategoryRef,
-  GroupedBoard,
-} from "@/types/board";
+import type { BoardItem } from "@/types/board";
 
-/**
- * Turns a flat item list into the on-screen shape: urgent items lifted to the top,
- * one section per non-empty category in the household's aisle order, then the
- * collapsible "taken" section. Pure, so it runs identically on the server, on the
- * client over optimistic state, and over the offline mutation log.
- */
-export function groupItems(
-  items: BoardItem[],
-  categories: CategoryRef[],
-): GroupedBoard {
-  const open = items.filter((item) => !item.isChecked);
+/** A single unchecked list. Urgent items keep their priority without a separate section. */
+export function splitBoard(items: BoardItem[]) {
+  const open = items
+    .filter((item) => !item.isChecked)
+    .sort((a, b) => Number(b.isUrgent) - Number(a.isUrgent));
   const checked = items
     .filter((item) => item.isChecked)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
-  const urgent = open.filter((item) => item.isUrgent);
-
-  const byCategory = new Map<string, BoardItem[]>();
-  for (const item of open) {
-    if (item.isUrgent) continue;
-    const key = item.categoryId ?? "uncategorized";
-    const bucket = byCategory.get(key);
-    if (bucket) bucket.push(item);
-    else byCategory.set(key, [item]);
-  }
-
-  const groups: CategoryGroup[] = categories
-    .map((category) => ({ ...category, items: byCategory.get(category.id) ?? [] }))
-    .filter((group) => group.items.length > 0);
-
-  const uncategorized = byCategory.get("uncategorized") ?? [];
-  if (uncategorized.length > 0) {
-    const other = categories.find((category) => category.key === "other");
-    groups.push({
-      id: other?.id ?? "uncategorized",
-      key: "other",
-      name: other?.name ?? "אחר",
-      emoji: other?.emoji ?? "🛒",
-      color: other?.color ?? "zinc",
-      position: other?.position ?? 999,
-      items: uncategorized,
-    });
-  }
-
-  return {
-    urgent,
-    groups,
-    checked,
-    openCount: open.length,
-    checkedCount: checked.length,
-  };
+  return { open, checked, openCount: open.length, checkedCount: checked.length };
 }
 
 const OPTIMISTIC_ID_PREFIX = "optimistic-";
@@ -82,6 +35,16 @@ export function optimisticClientId(id: string): string | null {
     : null;
 }
 
+/** A persisted row and its optimistic stand-in use the same render key. */
+export function boardItemKey(item: BoardItem): string {
+  return item.clientId ?? optimisticClientId(item.id) ?? item.id;
+}
+
+function matchesItem(item: BoardItem, id: string): boolean {
+  const optimisticClient = optimisticClientId(id);
+  return item.id === id || (optimisticClient !== null && item.clientId === optimisticClient);
+}
+
 export type BoardMutation =
   | { type: "add"; item: BoardItem }
   | { type: "toggle"; itemId: string; isChecked: boolean; by: string | null }
@@ -98,12 +61,18 @@ export function applyMutation(
   mutation: BoardMutation,
 ): BoardItem[] {
   switch (mutation.type) {
-    case "add":
+    case "add": {
+      // The same add can still be in React's optimistic state and in the offline
+      // log. It can also be in a fresh server response before the log clears.
+      const clientId = mutation.item.clientId ?? optimisticClientId(mutation.item.id);
+      if (items.some((item) => item.id === mutation.item.id ||
+        (clientId !== null && item.clientId === clientId))) return items;
       return [...items, mutation.item];
+    }
 
     case "toggle":
       return items.map((item) =>
-        item.id === mutation.itemId
+        matchesItem(item, mutation.itemId)
           ? {
               ...item,
               isChecked: mutation.isChecked,
@@ -114,16 +83,16 @@ export function applyMutation(
       );
 
     case "delete":
-      return items.filter((item) => item.id !== mutation.itemId);
+      return items.filter((item) => !matchesItem(item, mutation.itemId));
 
     case "update":
       return items.map((item) =>
-        item.id === mutation.itemId ? { ...item, ...mutation.patch } : item,
+        matchesItem(item, mutation.itemId) ? { ...item, ...mutation.patch } : item,
       );
 
     case "mergeQuantity":
       return items.map((item) =>
-        item.id === mutation.itemId
+        matchesItem(item, mutation.itemId)
           ? { ...item, quantity: mutation.quantity }
           : item,
       );
@@ -137,13 +106,16 @@ export function applyMutations(
   return mutations.reduce(applyMutation, items);
 }
 
-/** Matches the server-side merge rule: same list, same normalized name, still open. */
+/** Matches the server-side merge rule: same normalized name, still open, oldest first. */
 export function findOpenByNorm(
   items: BoardItem[],
   nameNorm: string,
   normalize: (value: string) => string,
 ): BoardItem | undefined {
-  return items.find(
-    (item) => !item.isChecked && normalize(item.name) === nameNorm,
-  );
+  return items.reduce<BoardItem | undefined>((oldest, item) => {
+    if (item.isChecked || normalize(item.name) !== nameNorm) return oldest;
+    if (!oldest || item.createdAt < oldest.createdAt ||
+        (item.createdAt === oldest.createdAt && item.id < oldest.id)) return item;
+    return oldest;
+  }, undefined);
 }
