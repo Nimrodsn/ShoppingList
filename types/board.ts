@@ -19,6 +19,8 @@ export type CategoryRef = {
 
 export type BoardItem = {
   id: string;
+  clientId?: string | null;
+  listId?: string;
   name: string;
   quantity: number | null;
   unit: string | null;
@@ -33,19 +35,7 @@ export type BoardItem = {
   updatedAt: string;
 };
 
-export type CategoryGroup = CategoryRef & { items: BoardItem[] };
-
 export type Board = {
   activeListId: string;
-  lists: ListSummary[];
-  categories: CategoryRef[];
   items: BoardItem[];
-};
-
-export type GroupedBoard = {
-  urgent: BoardItem[];
-  groups: CategoryGroup[];
-  checked: BoardItem[];
-  openCount: number;
-  checkedCount: number;
 };
