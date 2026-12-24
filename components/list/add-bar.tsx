@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { matchCatalogLocal, type CatalogEntry } from "@/lib/catalog-match";
 import { useSpeechInput } from "@/hooks/use-speech-input";
-import { findOpenByNorm, optimisticId, type BoardMutation } from "@/lib/board";
+import { applyMutation, findOpenByNorm, optimisticId, type BoardMutation } from "@/lib/board";
 import type { AddItemResult, BulkAddResult } from "@/actions/items";
 import { normalizeHebrew, parseQuantity, parseQuantityField, splitBulkInput } from "@/lib/hebrew";
 import { tap } from "@/lib/haptics";
@@ -15,20 +15,18 @@ import { useOfflineQueue } from "@/lib/offline/provider";
 import type { QueuedMutation } from "@/lib/offline/queue";
 
 type AddMutation = Extract<QueuedMutation, { kind: "add" }>;
-import type { BoardItem, CategoryRef } from "@/types/board";
+import type { BoardItem } from "@/types/board";
 
 const OFFLINE_NOTICE = "אין חיבור. נשלח את זה ברגע שהוא יחזור.";
 
 export function AddBar({
   listId,
-  categories,
   items,
   catalog,
   memberName,
   mutate,
 }: {
   listId: string;
-  categories: CategoryRef[];
   items: BoardItem[];
   catalog: CatalogEntry[];
   memberName: string;
@@ -58,8 +56,9 @@ export function AddBar({
     name: string,
     quantity: number | null,
     unit: string | null,
+    currentItems: BoardItem[],
   ): BoardMutation {
-    const existing = findOpenByNorm(items, normalizeHebrew(name), normalizeHebrew);
+    const existing = findOpenByNorm(currentItems, normalizeHebrew(name), normalizeHebrew);
 
     if (existing) {
       return {
@@ -72,15 +71,14 @@ export function AddBar({
     const suggestion = suggestions.find(
       (entry) => normalizeHebrew(entry.name) === normalizeHebrew(name),
     );
-    const category = suggestion
-      ? categories.find((entry) => entry.key === suggestion.categoryKey)
-      : undefined;
     const now = new Date().toISOString();
 
     return {
       type: "add",
       item: {
         id: optimisticId(clientId),
+        clientId,
+        listId,
         name,
         quantity,
         unit: unit ?? suggestion?.defaultUnit ?? null,
@@ -88,7 +86,7 @@ export function AddBar({
         isChecked: false,
         isUrgent: false,
         position: 0,
-        categoryId: category?.id ?? null,
+        categoryId: null,
         addedBy: memberName,
         checkedBy: null,
         createdAt: now,
@@ -101,6 +99,7 @@ export function AddBar({
     name: string,
     quantity: number | null,
     unit: string | null,
+    currentItems = items,
   ): AddMutation {
     const clientId = crypto.randomUUID();
 
@@ -109,7 +108,7 @@ export function AddBar({
       createdAt: new Date().toISOString(),
       kind: "add",
       input: { clientId, listId, name, quantity, unit },
-      optimistic: [buildMutation(clientId, name, quantity, unit)],
+      optimistic: [buildMutation(clientId, name, quantity, unit, currentItems)],
     };
   }
 
@@ -151,14 +150,17 @@ export function AddBar({
     tap();
   }
 
-  async function submitBulk(text: string, chunks: string[]) {
+  async function submitBulk(chunks: string[]) {
     const parsed = chunks
       .map((chunk) => parseQuantity(chunk))
       .filter((chunk) => chunk.name.length > 0);
 
-    const entries = parsed.map((chunk) =>
-      addEntry(chunk.name, chunk.quantity, chunk.unit),
-    );
+    let currentItems = items;
+    const entries = parsed.map((chunk) => {
+      const entry = addEntry(chunk.name, chunk.quantity, chunk.unit, currentItems);
+      currentItems = applyMutation(currentItems, entry.optimistic[0]);
+      return entry;
+    });
 
     for (const entry of entries) mutate(entry.optimistic[0]);
 
@@ -229,7 +231,7 @@ export function AddBar({
     setQuantityField("");
 
     startTransition(async () => {
-      if (chunks.length > 1) await submitBulk(text, chunks);
+      if (chunks.length > 1) await submitBulk(chunks);
       else await submitOne(text, fallbackQuantity);
     });
   }
